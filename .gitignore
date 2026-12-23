@@ -1,0 +1,35 @@
+# Datasets and model artifacts
+*.csv
+artifacts/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Environment variables and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+# Databases and user data
+*.sqlite
+*.sqlite3
+*.db
+framefind/backend/instance/
+
+# Frontend generated files
+framefind/node_modules/
+framefind/dist/
+
+# Other generated files
+.DS_Store
+Thumbs.db
+
+
+# Empty accidental file
+framefind/python

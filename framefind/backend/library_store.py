@@ -3,8 +3,14 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
+import os
 
-DB_PATH = Path(__file__).resolve().parent / "instance" / "framefind.sqlite3"
+DB_PATH = Path(
+    os.environ.get(
+        "CINEMA_WALLAH_DB_PATH",
+        str(Path(__file__).resolve().parent / "instance" / "framefind.sqlite3")
+    )
+)
 LOCAL_OWNER_ID = "local"
 PREFERENCES = {"like", "dislike"}
 

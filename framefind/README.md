@@ -38,13 +38,23 @@ If the backend requirements change, reinstall them in the Python environment use
 
 ## TMDB configuration
 
-The key belongs only in `backend/.env`, alongside `backend/app.py`:
+For local development, add the following settings to `backend/.env`, alongside `backend/app.py`:
 
 ```text
 TMDB_API_KEY=your_tmdb_api_key_here
+OWNER_PASSWORD=replace-with-a-long-owner-password
+SECRET_KEY=replace-with-a-random-secret
 ```
 
-Copy `backend/.env.example` to `backend/.env` if needed, then edit the local file. `app.py` resolves `.env` relative to its own location. The parent `.gitignore` excludes `framefind/backend/.env` and the SQLite instance directory. Do not place the key in React environment variables or commit the `.env` file. Without a key, stored poster paths still work and unavailable posters use the fallback.
+Copy `backend/.env.example` to `backend/.env` if needed, then replace the placeholders. `app.py` resolves `.env` relative to its own location. The parent `.gitignore` excludes `framefind/backend/.env` and the SQLite instance directory. Do not place these values in React environment variables or commit the `.env` file. Without a TMDB key, stored poster paths still work and unavailable posters use the fallback.
+
+`OWNER_PASSWORD` is the single owner's sign-in password. Local development generates an ephemeral random Flask secret if `SECRET_KEY` is omitted; that invalidates existing sessions when Flask restarts. Set a stable local secret to keep sessions across local restarts. Render requires both `SECRET_KEY` (at least 32 characters) and `OWNER_PASSWORD` (at least 12 characters); placeholders and identical values are rejected at startup.
+
+## Owner-only authentication
+
+The Flask API uses a signed, permanent seven-day session cookie. It is HTTP-only, SameSite Lax, and marked Secure on Render. The frontend checks `/api/auth/status` before mounting the library provider and application routes. The owner password is never stored in browser storage. Login failures are limited to five per source address per 15 minutes in the running process.
+
+`/api/login`, `/api/logout`, `/api/auth/status`, and `/api/health` are public. Other `/api/*` requests require the owner session. Frontend assets remain public; API poster requests work after sign-in. This is a single-owner local application, not an account system.
 
 ## Run locally on Windows PowerShell
 
@@ -91,6 +101,20 @@ python -m unittest discover -s backend/tests -v
 npx tsc --noEmit -p tsconfig.json
 npm run build
 ```
+
+## Render deployment notes
+
+The supplied Render start command runs Gunicorn on Render's `$PORT` and should remain the Linux deployment command:
+
+```text
+gunicorn --chdir framefind/backend app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+```
+
+Set `OWNER_PASSWORD` and a unique random `SECRET_KEY` in the Render service's environment settings. Keep `TMDB_API_KEY` there as well if poster lookup is enabled. Never commit or put these in frontend variables. Render sets `RENDER=true`; Cinema Wallah uses that to require production secrets and mark the session cookie Secure.
+
+The currently supplied Build Command only installs Python packages and Gunicorn. It does not run Vite, while Flask serves the frontend from `framefind/dist/`, which is excluded from Git. A clean deploy therefore needs a verified build pipeline that produces `framefind/dist/` before Gunicorn starts (for example, a Node + Python multi-stage build). Do not assume a Python-only Render runtime has npm available. The model artifact and required CSV also need a permitted release asset distribution and exact paths before deployment. The API cannot start without them.
+
+Render Free storage is ephemeral. The SQLite database can reset after restarts or redeploys; setting `CINEMA_WALLAH_DB_PATH` changes its location but does not make Free storage persistent. Do not treat it as durable storage.
 
 ## Known limitations
 

@@ -1,6 +1,8 @@
 import type { CustomCollection, LibraryItem, Movie, MoviePreference, RecommendationResponse, SearchResponse } from '../types';
 
 const base = import.meta.env.VITE_API_BASE || '/api';
+export const AUTH_REQUIRED_EVENT = 'cinema-wallah-auth-required';
+const PUBLIC_AUTH_PATHS = new Set(['/login', '/logout', '/auth/status']);
 
 export function posterSource(posterUrl: string | null) {
   if (!posterUrl) return null;
@@ -12,10 +14,27 @@ export function posterSource(posterUrl: string | null) {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(base + path, options);
+  const response = await fetch(base + path, { ...options, credentials: 'same-origin' });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && !PUBLIC_AUTH_PATHS.has(path.split('?')[0])) {
+    window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
+  }
   if (!response.ok) throw new Error(data.error || 'The movie service is unavailable.');
   return data as T;
+}
+
+export function getAuthStatus(signal?: AbortSignal) {
+  return request<{ authenticated: boolean }>('/auth/status', { signal });
+}
+
+export function loginOwner(password: string) {
+  return request<{ authenticated: boolean }>('/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }),
+  });
+}
+
+export function logoutOwner() {
+  return request<{ authenticated: boolean }>('/logout', { method: 'POST' });
 }
 
 export function searchMovies(params: Record<string, string | string[]>, signal?: AbortSignal) {

@@ -19,9 +19,13 @@ class LibraryApiTests(unittest.TestCase):
         library_store.DB_PATH = Path(cls.temp_dir.name) / "library.sqlite3"
         library_store.initialize(backend.by_id.keys())
         cls.client = backend.app.test_client()
+        cls.owner_password = "test-owner-password-456"
+        cls.password_patcher = patch.object(backend, "OWNER_PASSWORD", cls.owner_password)
+        cls.password_patcher.start()
 
     @classmethod
     def tearDownClass(cls):
+        cls.password_patcher.stop()
         library_store.DB_PATH = cls.original_path
         cls.temp_dir.cleanup()
 
@@ -30,6 +34,9 @@ class LibraryApiTests(unittest.TestCase):
             db.execute("DELETE FROM collection_movies")
             db.execute("DELETE FROM collections")
             db.execute("DELETE FROM movie_state")
+        self.client.post("/api/logout")
+        response = self.client.post("/api/login", json={"password": self.owner_password})
+        self.assertEqual(response.status_code, 200)
 
     def test_watchlist_add_remove_is_idempotent(self):
         added = self.client.patch("/api/library/movies/157336", json={"watchlist": True})

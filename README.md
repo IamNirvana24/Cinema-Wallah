@@ -57,7 +57,7 @@ python -m pip install -r backend/requirements.txt
 npm ci
 ```
 
-Put the TMDB key in `framefind/backend/.env` as `TMDB_API_KEY=...`. This file is ignored by Git and must not be committed or exposed to the frontend.
+For local development, set `TMDB_API_KEY`, `OWNER_PASSWORD`, and `SECRET_KEY` in `framefind/backend/.env`. The template is `framefind/backend/.env.example`; the actual `.env` file is ignored by Git and must not be committed or exposed to the frontend. The app uses a signed seven-day HTTP-only session cookie; production cookies are Secure. `/api/login`, `/api/logout`, `/api/auth/status`, and `/api/health` are public, while other API routes require the owner session. Five failed login attempts per source address are allowed per 15-minute process window.
 
 Start the backend and frontend in separate Windows PowerShell terminals. The checked local setup uses Flask port 8000 and Vite port 8001; both services bind to loopback for local use.
 
@@ -82,6 +82,12 @@ npm run dev
 Open <http://127.0.0.1:8001>. `FRAMEFIND_PORT` selects Flask's port and `FRAMEFIND_WEB_PORT` selects Vite's port and the allowed local development origin. Do not expose Flask's development server publicly.
 
 The original cosine similarity remains the content score. Explicit Like and Dislike preferences optionally change ranking using averaged normalized sparse preference profiles; Favorites, Watchlist, and Watched do not influence ranking. The starting preference weights are heuristics. See [`framefind/README.md`](framefind/README.md) for the complete formula, backend routes, testing commands, database behavior, and limitations.
+
+### Render configuration and remaining build requirement
+
+In Render, set `OWNER_PASSWORD` and a unique `SECRET_KEY` (at least 32 characters; the owner password must be at least 12 characters). Keep `TMDB_API_KEY` in Render settings if poster lookup is enabled. Do not place secrets in source control or frontend variables. Render sets `RENDER=true`, which enables production secret checks and Secure session cookies. The supplied Gunicorn command is intended for Render/Linux only; do not run Gunicorn locally on Windows.
+
+The supplied Render Build Command installs Python dependencies and Gunicorn, but does not build the React app. Flask serves `framefind/dist/`, and that generated directory is excluded by `.gitignore`. Before a clean Git-based deploy, configure a verified build pipeline to create `dist` before starting Gunicorn. A Node + Python multi-stage build is one option; do not assume a Python-only native runtime includes npm. The model artifact and CSV data are also excluded from Git and must be provided through a permitted release asset distribution at the exact expected paths. Render Free storage is ephemeral, so the SQLite database can reset after restarts or redeployments; persistence is not guaranteed.
 
 ## Project files
 

@@ -1,0 +1,28 @@
+{
+  "model": "weighted hybrid",
+  "seed": 42,
+  "feature_fields": [
+    "overview",
+    "genres",
+    "keywords",
+    "cast",
+    "director"
+  ],
+  "hybrid_weights": {
+    "overview": 0.45,
+    "keywords": 0.2,
+    "genres": 0.2,
+    "cast": 0.1,
+    "director": 0.05
+  },
+  "cast_limit": 5,
+  "director_job": "Director",
+  "name_preprocessing": "lowercase and join whitespace with underscores",
+  "similarity": "cosine; exclude query and zero scores",
+  "versions": {
+    "pandas": "2.3.3",
+    "numpy": "2.4.6",
+    "scikit-learn": "1.9.0",
+    "joblib": "1.5.3"
+  }
+}

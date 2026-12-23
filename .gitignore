@@ -1,6 +1,10 @@
 # Datasets and model artifacts
 *.csv
-artifacts/
+!tmdb_5000_movies.csv
+
+artifacts/*
+!artifacts/config.json
+!artifacts/movie_recommender.joblib
 
 # Python
 .venv/

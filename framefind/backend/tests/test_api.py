@@ -12,85 +12,25 @@ class MovieApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = backend.app.test_client()
-        cls.owner_password = "test-owner-password-123"
-
-    def setUp(self):
-        self.password_patcher = patch.object(backend, "OWNER_PASSWORD", self.owner_password)
-        self.password_patcher.start()
-        self.addCleanup(self.password_patcher.stop)
-        with backend.login_failure_lock:
-            backend.login_failures.clear()
-        self.client.post("/api/logout")
-        response = self.client.post("/api/login", json={"password": self.owner_password})
-        self.assertEqual(response.status_code, 200)
-
-    def test_protected_api_routes_require_authentication(self):
-        self.client.post("/api/logout")
-        paths = [
-            ("GET", "/api/movies/search"),
-            ("GET", "/api/movies/157336"),
-            ("GET", "/api/movies/157336/poster"),
-            ("GET", "/api/library"),
-            ("GET", "/api/collections"),
-            ("POST", "/api/recommend"),
-        ]
-        for method, path in paths:
-            with self.subTest(method=method, path=path):
-                response = self.client.open(path, method=method)
-                self.assertEqual(response.status_code, 401)
-        self.assertEqual(self.client.get("/api/auth/status").get_json(), {"authenticated": False})
-        self.assertEqual(self.client.get("/api/auth/status/").status_code, 401)
-
-    def test_correct_password_logs_in_and_protected_api_works(self):
-        self.client.post("/api/logout")
-        response = self.client.post("/api/login", json={"password": self.owner_password})
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.get_json()["authenticated"])
-        self.assertTrue(self.client.get("/api/auth/status").get_json()["authenticated"])
-        self.assertEqual(self.client.get("/api/movies/search?q=interstellar").status_code, 200)
-
-    def test_incorrect_password_is_rejected_without_echoing_password(self):
-        self.client.post("/api/logout")
-        password = "definitely-not-the-owner-password"
-        response = self.client.post("/api/login", json={"password": password})
-        self.assertEqual(response.status_code, 401)
-        self.assertNotIn(password, response.get_data(as_text=True))
-        self.assertFalse(self.client.get("/api/auth/status").get_json()["authenticated"])
-
-    def test_logout_invalidates_session_and_status_changes(self):
-        self.assertTrue(self.client.get("/api/auth/status").get_json()["authenticated"])
-        response = self.client.post("/api/logout")
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.get_json()["authenticated"])
-        self.assertFalse(self.client.get("/api/auth/status").get_json()["authenticated"])
-        self.assertEqual(self.client.get("/api/library").status_code, 401)
-
-    def test_login_attempts_are_rate_limited(self):
-        self.client.post("/api/logout")
-        for _ in range(backend.LOGIN_MAX_FAILURES):
-            self.assertEqual(self.client.post("/api/login", json={"password": "wrong-password"}).status_code, 401)
-        limited = self.client.post("/api/login", json={"password": self.owner_password})
-        self.assertEqual(limited.status_code, 429)
-        self.assertIn("Retry-After", limited.headers)
-
-    def test_missing_local_owner_password_is_reported_without_exposing_configuration(self):
-        with patch.object(backend, "OWNER_PASSWORD", ""):
-            response = self.client.post("/api/login", json={"password": self.owner_password})
-        self.assertEqual(response.status_code, 503)
-        self.assertIn("not configured", response.get_json()["error"])
-
-    def test_render_security_configuration_rejects_missing_or_placeholder_secrets(self):
-        with self.assertRaises(RuntimeError):
-            backend.validate_secret_configuration("", "", True)
-        with self.assertRaises(RuntimeError):
-            backend.validate_secret_configuration("replace-with-a-random-secret", "long-enough-owner-password", True)
-        secret = "z" * 40
-        self.assertEqual(backend.validate_secret_configuration(secret, "a-strong-owner-password", True), secret)
 
     def test_static_frontend_artwork_remains_public(self):
         response = self.client.get("/artwork/interstellar-backdrop.jpg")
         self.assertEqual(response.status_code, 200)
         response.close()
+
+    def test_movie_and_library_apis_are_public_without_a_session(self):
+        requests = [
+            ("GET", "/api/movies/search?q=interstellar", None),
+            ("GET", "/api/movies/157336", None),
+            ("GET", "/api/library", None),
+            ("GET", "/api/collections", None),
+            ("POST", "/api/recommend", {"title": "Interstellar", "movie_id": 157336, "top_n": 3}),
+        ]
+        for method, path, body in requests:
+            with self.subTest(method=method, path=path):
+                response = self.client.open(path, method=method, json=body)
+                self.assertEqual(response.status_code, 200)
+                response.close()
 
     def test_saved_catalog_and_search_normalization(self):
         self.assertEqual(len(backend.catalog), 4803)

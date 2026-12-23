@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bookmark, Clapperboard, Compass, Film, Home, LogOut, Menu, Sparkles, X, BookOpen } from 'lucide-react';
+import { Bookmark, Clapperboard, Compass, Film, Home, Menu, Sparkles, X, BookOpen } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { searchMovies } from '../lib/api';
 
@@ -11,20 +11,17 @@ const links = [
   { label: 'About the Model', path: '/about', icon: BookOpen },
 ];
 
-export default function Layout({ onLogout }: { onLogout: () => Promise<void> }) {
+export default function Layout() {
   const location = useLocation();
   const [menu, setMenu] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
   const [model, setModel] = useState('');
   const [count, setCount] = useState<number | null>(null);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
     fetch((import.meta.env.VITE_API_BASE || '/api') + '/health', {
       signal: controller.signal,
-      credentials: 'same-origin',
     })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
@@ -51,18 +48,6 @@ export default function Layout({ onLogout }: { onLogout: () => Promise<void> }) 
     setMenu(false);
     window.scrollTo(0, 0);
   }, [location.pathname]);
-
-  async function signOut() {
-    setLoggingOut(true);
-    setLogoutError('');
-    try {
-      await onLogout();
-    } catch (cause) {
-      setLogoutError(cause instanceof Error ? cause.message : 'Could not sign out. Please try again.');
-    } finally {
-      setLoggingOut(false);
-    }
-  }
 
   const current = links.find((item) => item.path === location.pathname)?.label
     || (location.pathname.startsWith('/movie/') ? 'Movie details' : 'Cinema Wallah');
@@ -106,11 +91,7 @@ export default function Layout({ onLogout }: { onLogout: () => Promise<void> }) 
             <i />
             {online === null ? 'Connecting' : online ? 'Engine online' : 'Engine offline'}
           </span>
-          <button className="button secondary logout-button" type="button" onClick={signOut} disabled={loggingOut}>
-            <LogOut size={15} /> {loggingOut ? 'Signing out…' : 'Sign out'}
-          </button>
         </div>
-        {logoutError && <p className="logout-error" role="alert">{logoutError}</p>}
         <Outlet />
       </main>
     </div>

@@ -38,23 +38,17 @@ If the backend requirements change, reinstall them in the Python environment use
 
 ## TMDB configuration
 
-For local development, add the following settings to `backend/.env`, alongside `backend/app.py`:
+For local development, optionally add the TMDB setting to `backend/.env`, alongside `backend/app.py`:
 
 ```text
 TMDB_API_KEY=your_tmdb_api_key_here
-OWNER_PASSWORD=replace-with-a-long-owner-password
-SECRET_KEY=replace-with-a-random-secret
 ```
 
 Copy `backend/.env.example` to `backend/.env` if needed, then replace the placeholders. `app.py` resolves `.env` relative to its own location. The parent `.gitignore` excludes `framefind/backend/.env` and the SQLite instance directory. Do not place these values in React environment variables or commit the `.env` file. Without a TMDB key, stored poster paths still work and unavailable posters use the fallback.
 
-`OWNER_PASSWORD` is the single owner's sign-in password. Local development generates an ephemeral random Flask secret if `SECRET_KEY` is omitted; that invalidates existing sessions when Flask restarts. Set a stable local secret to keep sessions across local restarts. Render requires both `SECRET_KEY` (at least 32 characters) and `OWNER_PASSWORD` (at least 12 characters); placeholders and identical values are rejected at startup.
+## Public access
 
-## Owner-only authentication
-
-The Flask API uses a signed, permanent seven-day session cookie. It is HTTP-only, SameSite Lax, and marked Secure on Render. The frontend checks `/api/auth/status` before mounting the library provider and application routes. The owner password is never stored in browser storage. Login failures are limited to five per source address per 15 minutes in the running process.
-
-`/api/login`, `/api/logout`, `/api/auth/status`, and `/api/health` are public. Other `/api/*` requests require the owner session. Frontend assets remain public; API poster requests work after sign-in. This is a single-owner local application, not an account system.
+The application currently has no login, password, or session authentication. All movie discovery, recommendation, search, and library APIs are public. Visitors can access and modify the same shared SQLite library, preferences, and collections; there is no user isolation. Do not deploy it where this shared data must remain private.
 
 ## Run locally on Windows PowerShell
 
@@ -110,9 +104,9 @@ The supplied Render start command runs Gunicorn on Render's `$PORT` and should r
 gunicorn --chdir framefind/backend app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
 ```
 
-Set `OWNER_PASSWORD` and a unique random `SECRET_KEY` in the Render service's environment settings. Keep `TMDB_API_KEY` there as well if poster lookup is enabled. Never commit or put these in frontend variables. Render sets `RENDER=true`; Cinema Wallah uses that to require production secrets and mark the session cookie Secure.
+Set `TMDB_API_KEY` in the Render service environment if poster lookup is enabled. No `OWNER_PASSWORD` or `SECRET_KEY` is required. The application is public, and visitors share its SQLite library.
 
-The currently supplied Build Command only installs Python packages and Gunicorn. It does not run Vite, while Flask serves the frontend from `framefind/dist/`, which is excluded from Git. A clean deploy therefore needs a verified build pipeline that produces `framefind/dist/` before Gunicorn starts (for example, a Node + Python multi-stage build). Do not assume a Python-only Render runtime has npm available. The model artifact and required CSV also need a permitted release asset distribution and exact paths before deployment. The API cannot start without them.
+The root `Dockerfile` provides a Node + Python multi-stage build and serves the generated Vite frontend from `framefind/dist/`. Build with the project root as the Docker context. The model artifact and required CSV also need an approved release asset distribution and exact paths before deployment. The API cannot start without them.
 
 Render Free storage is ephemeral. The SQLite database can reset after restarts or redeploys; setting `CINEMA_WALLAH_DB_PATH` changes its location but does not make Free storage persistent. Do not treat it as durable storage.
 
@@ -120,6 +114,6 @@ Render Free storage is ephemeral. The SQLite database can reset after restarts o
 
 - The catalog is a historical TMDB 5000 snapshot and can have incomplete metadata or posters.
 - TMDB poster lookups require network access and are subject to TMDB availability and rate limits. Dynamic caches are in memory and reset when Flask restarts.
-- Preferences and collections belong to one local owner; there is no sign-in, sync, or multi-user support. Back up `backend/instance/framefind.sqlite3` to preserve local data outside the machine.
+- Preferences and collections use one shared SQLite library; there is no sign-in, access control, sync, or multi-user isolation. Anyone who can reach the app can read and change that data. Back up `backend/instance/framefind.sqlite3` to preserve local data outside the machine.
 - Personalized ranking uses heuristic initial weights and a single average profile per preference polarity. Offline notebook metrics use genre overlap as a proxy and do not evaluate personalized user satisfaction.
 - The model artifact and datasets must be supplied locally; the app intentionally does not fetch or retrain them.

@@ -44,7 +44,7 @@ Genre is both an input and the evaluation proxy, so these scores favor genre awa
 
 ## Cinema Wallah local application
 
-The nested [`framefind/`](framefind/) directory contains the Cinema Wallah React + TypeScript + Vite frontend and Flask backend. It loads the saved Weighted Hybrid sparse feature matrix from `artifacts/movie_recommender.joblib` and movie metadata from `tmdb_5000_movies.csv`; it does not retrain the model. The app provides Home, recommendations, advanced Explore filters, Movie Details, Collections, Watchlist, Watched, Favorites, Like/Dislike preferences, and an About page. The local SQLite database is `framefind/backend/instance/framefind.sqlite3`. The directory and `FRAMEFIND_*` environment-variable names remain unchanged for compatibility.
+The nested [`framefind/`](framefind/) directory contains the Cinema Wallah React + TypeScript + Vite frontend and Flask backend. It loads the saved Weighted Hybrid sparse feature matrix from `artifacts/movie_recommender.joblib` and movie metadata from `tmdb_5000_movies.csv`; it does not retrain the model. The app provides Home, recommendations, advanced Explore filters, Movie Details, Collections, Watchlist, Watched, Favorites, Like/Dislike preferences, and an About page. The local SQLite database is `framefind/backend/instance/framefind.sqlite3`. The app is currently public with no login or API authentication; all visitors share and can modify the same library and collections. The directory and `FRAMEFIND_*` environment-variable names remain unchanged for compatibility.
 
 ### Application prerequisites and setup
 
@@ -57,7 +57,7 @@ python -m pip install -r backend/requirements.txt
 npm ci
 ```
 
-For local development, set `TMDB_API_KEY`, `OWNER_PASSWORD`, and `SECRET_KEY` in `framefind/backend/.env`. The template is `framefind/backend/.env.example`; the actual `.env` file is ignored by Git and must not be committed or exposed to the frontend. The app uses a signed seven-day HTTP-only session cookie; production cookies are Secure. `/api/login`, `/api/logout`, `/api/auth/status`, and `/api/health` are public, while other API routes require the owner session. Five failed login attempts per source address are allowed per 15-minute process window.
+For local development, optionally set `TMDB_API_KEY` in `framefind/backend/.env` if TMDB poster lookup is needed. The template is `framefind/backend/.env.example`; the actual `.env` file is ignored by Git and must not be committed or exposed to the frontend. No password or session secret is required. All movie, recommendation, search, and library API routes are public.
 
 Start the backend and frontend in separate Windows PowerShell terminals. The checked local setup uses Flask port 8000 and Vite port 8001; both services bind to loopback for local use.
 
@@ -85,9 +85,9 @@ The original cosine similarity remains the content score. Explicit Like and Disl
 
 ### Render configuration and remaining build requirement
 
-In Render, set `OWNER_PASSWORD` and a unique `SECRET_KEY` (at least 32 characters; the owner password must be at least 12 characters). Keep `TMDB_API_KEY` in Render settings if poster lookup is enabled. Do not place secrets in source control or frontend variables. Render sets `RENDER=true`, which enables production secret checks and Secure session cookies. The supplied Gunicorn command is intended for Render/Linux only; do not run Gunicorn locally on Windows.
+Set `TMDB_API_KEY` in Render settings if poster lookup is enabled. No `OWNER_PASSWORD` or `SECRET_KEY` is required. The application is public, and visitors share its SQLite library. The supplied Gunicorn command is intended for Render/Linux only; do not run Gunicorn locally on Windows.
 
-The supplied Render Build Command installs Python dependencies and Gunicorn, but does not build the React app. Flask serves `framefind/dist/`, and that generated directory is excluded by `.gitignore`. Before a clean Git-based deploy, configure a verified build pipeline to create `dist` before starting Gunicorn. A Node + Python multi-stage build is one option; do not assume a Python-only native runtime includes npm. The model artifact and CSV data are also excluded from Git and must be provided through a permitted release asset distribution at the exact expected paths. Render Free storage is ephemeral, so the SQLite database can reset after restarts or redeployments; persistence is not guaranteed.
+The root `Dockerfile` provides a Node + Python multi-stage build and serves the generated Vite frontend from `framefind/dist/`. Build with the project root as the Docker context. The model artifact and CSV data are excluded from Git and must be provided through an approved release asset distribution at their expected paths. Render Free storage is ephemeral, so the SQLite database can reset after restarts or redeployments; persistence is not guaranteed.
 
 ## Project files
 

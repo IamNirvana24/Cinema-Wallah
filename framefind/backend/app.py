@@ -5,8 +5,6 @@ import logging
 import os
 from pathlib import Path
 import re
-import secrets
-import hmac
 import sqlite3
 from threading import Lock, RLock
 import time
@@ -19,9 +17,8 @@ import joblib
 import numpy as np
 import pandas as pd
 from scipy.sparse import csr_matrix
-from datetime import timedelta
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_file, send_from_directory, session
+from flask import Flask, jsonify, request, send_file, send_from_directory
 from flask_cors import CORS
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.preprocessing import normalize
@@ -46,42 +43,11 @@ PREFERENCE_LAMBDA = 0.25
 PREFERENCE_MU = 0.15
 FRAMEFIND_WEB_PORT = os.environ.get("FRAMEFIND_WEB_PORT", "8001").strip()
 logger = logging.getLogger(__name__)
-OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "")
-IS_RENDER = os.environ.get("RENDER", "").lower() == "true"
-SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
-
-
-def validate_secret_configuration(secret_key, owner_password, on_render):
-    if on_render:
-        invalid_secret = len(secret_key) < 32 or secret_key.lower() in {
-            "change-me", "change_me", "your-secret-key-here", "replace-with-a-random-secret",
-        }
-        invalid_password = len(owner_password) < 12 or owner_password.strip().lower() in {
-            "change-me", "change_me", "your-owner-password-here", "replace-with-a-long-owner-password",
-        }
-        if invalid_secret or invalid_password or hmac.compare_digest(secret_key, owner_password):
-            raise RuntimeError(
-                "Render requires a unique SECRET_KEY (at least 32 characters) and OWNER_PASSWORD (at least 12 characters)."
-            )
-        return secret_key
-    # Local sessions work without a fixed fallback secret. They expire when this
-    # development process restarts, which is safer than a known shared key.
-    return secret_key or secrets.token_urlsafe(32)
-
-
-SECRET_KEY = validate_secret_configuration(SECRET_KEY, OWNER_PASSWORD, IS_RENDER)
 
 if not TMDB_API_KEY and not TMDB_READ_ACCESS_TOKEN:
     logger.warning("TMDB poster lookup is disabled: set TMDB_API_KEY in %s.", ENV_PATH)
 
 app = Flask(__name__, static_folder=None)
-app.config.update(
-    SECRET_KEY=SECRET_KEY,
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=IS_RENDER,
-    PERMANENT_SESSION_LIFETIME=timedelta(days=7),
-)
 LOCAL_WEB_ORIGINS = [
     f"http://localhost:{FRAMEFIND_WEB_PORT}",
     f"http://127.0.0.1:{FRAMEFIND_WEB_PORT}",
@@ -90,10 +56,6 @@ LOCAL_WEB_ORIGINS = [
     "http://127.0.0.1:5173",
 ]
 CORS(app, resources={r"/api/*": {"origins": LOCAL_WEB_ORIGINS}})
-LOGIN_MAX_FAILURES = 5
-LOGIN_FAILURE_WINDOW = 15 * 60
-login_failure_lock = Lock()
-login_failures: dict[str, list[float]] = {}
 
 
 def parse_items(value):
@@ -274,103 +236,9 @@ def get_tmdb_poster_path(movie):
         poster_cache[movie_id] = (now + ttl, poster_path)
         return poster_path
 
-def owner_authenticated():
-    return session.get("owner_authenticated") is True
-
-
-def login_retry_after(client_key):
-    now = time.monotonic()
-    with login_failure_lock:
-        attempts = [stamp for stamp in login_failures.get(client_key, [])
-                    if now - stamp < LOGIN_FAILURE_WINDOW]
-        if attempts:
-            login_failures[client_key] = attempts
-        else:
-            login_failures.pop(client_key, None)
-        if len(attempts) < LOGIN_MAX_FAILURES:
-            return None
-        return max(1, int(LOGIN_FAILURE_WINDOW - (now - attempts[0])))
-
-
-def record_login_failure(client_key):
-    now = time.monotonic()
-    cutoff = now - LOGIN_FAILURE_WINDOW
-    with login_failure_lock:
-        attempts = [stamp for stamp in login_failures.get(client_key, []) if stamp >= cutoff]
-        attempts.append(now)
-        login_failures[client_key] = attempts
-
-
-def clear_login_failures(client_key):
-    with login_failure_lock:
-        login_failures.pop(client_key, None)
-
-
-@app.post("/api/login")
-def login():
-    owner_password = OWNER_PASSWORD
-    body = request.get_json(silent=True)
-
-    if not owner_password:
-        return jsonify(error="Owner authentication is not configured."), 503
-
-    client_key = request.remote_addr or "unknown"
-    retry_after = login_retry_after(client_key)
-    if retry_after is not None:
-        return jsonify(error="Too many login attempts. Try again later."), 429, {
-            "Retry-After": str(retry_after),
-        }
-
-    supplied_password = body.get("password", "") if isinstance(body, dict) else ""
-
-    if not isinstance(supplied_password, str) or not hmac.compare_digest(
-        supplied_password, owner_password
-    ):
-        record_login_failure(client_key)
-        return jsonify(error="Incorrect password."), 401
-
-    clear_login_failures(client_key)
-    session.clear()
-    session.permanent = True
-    session["owner_authenticated"] = True
-    return jsonify(authenticated=True)
-
-
-@app.get("/api/auth/status")
-def auth_status():
-    return jsonify(authenticated=owner_authenticated())
-
-
-@app.post("/api/logout")
-def logout():
-    session.clear()
-    return jsonify(authenticated=False)
-
-
-@app.before_request
-def require_authentication():
-    if not request.path.startswith("/api/"):
-        return None
-    if request.method == "OPTIONS":
-        return None
-
-    public_endpoints = {
-        "/api/login",
-        "/api/logout",
-        "/api/auth/status",
-        "/api/health",
-    }
-
-    if request.path in public_endpoints:
-        return None
-
-    if not owner_authenticated():
-        return jsonify(error="Authentication required."), 401
-
 @app.before_request
 def require_model():
-    auth_paths = {"/api/login", "/api/logout", "/api/auth/status", "/api/health"}
-    if request.path.startswith("/api/") and request.path not in auth_paths and payload is None:
+    if request.path.startswith("/api/") and request.path != "/api/health" and payload is None:
         return jsonify(error="The movie model is unavailable. Check the backend setup."), 503
 
 
